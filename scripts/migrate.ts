@@ -22,10 +22,14 @@
  *     (articles/ephemera) that don't exist in the old data, and top-nav /
  *     footer-nav / social menus.
  *
- * Original resource IDs are preserved (written directly via
- * `adapter.createRecord`) so ephemera permalinks — which fall back to the
- * record id — don't move. Safe to re-run: existing records and sidecars are
- * left alone.
+ * Original resource IDs are preserved (via `stack.create(typeId, content,
+ * { id, createdAt, updatedAt, ... })`) so ephemera permalinks — which fall
+ * back to the record id — don't move; old ids are already 12-char
+ * Crockford32, same scheme the new core uses. Every write goes through
+ * `Stack`, never the raw adapter — synthetic records (site, listing pages,
+ * menus) get ordinary auto-generated ids and are found again by content
+ * (slug/handle), not by a hand-picked id string. Safe to re-run: existing
+ * records and sidecars are left alone.
  *
  * Usage:
  *   OLD_API_TOKEN=... npm run migrate
@@ -35,7 +39,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import dotenv from 'dotenv';
 import mime from 'mime';
-import { Stack, type StackRecord, type Association } from '@haverstack/core';
+import { Stack, type Association } from '@haverstack/core';
 import { generateDidKeypair, exportDidPrivateKeyJwk } from '@haverstack/core/did';
 import { LocalAdapter } from '@haverstack/adapter-local';
 import { SITE, PAGE, ARTICLE, POST } from '@haverstack/commons';
@@ -70,7 +74,7 @@ if (!OLD_API_TOKEN) {
 }
 
 const SITE_HANDLE = 'personal';
-const SITE_ID = 'legacy-site-personal';
+const PUBLIC: [{ access: 'public' }] = [{ access: 'public' }];
 
 // ---------------------------------------------------------------------------
 // Old API types
@@ -135,7 +139,7 @@ function rewriteVideoEmbeds(text: string): string {
 // Local stack
 // ---------------------------------------------------------------------------
 
-async function openLocalStack() {
+async function openLocalStack(): Promise<Stack> {
   mkdirSync(STACK_DIR, { recursive: true });
   const adapter = await LocalAdapter.openOrInitialize({
     path: STACK_DB,
@@ -146,35 +150,46 @@ async function openLocalStack() {
       return did;
     }
   });
-  const stack = await Stack.create(adapter, { ownerProfile: { name: 'Jen García' } });
-  return { adapter, stack };
+  return Stack.create(adapter, { ownerProfile: { name: 'Jen García' } });
 }
 
 // ---------------------------------------------------------------------------
 // Site, pages, menus
 // ---------------------------------------------------------------------------
 
-async function ensureSite(adapter: LocalAdapter): Promise<void> {
-  if (await adapter.getRecord(SITE_ID)) {
+/** Finds the site by its `handle` rather than a hand-picked id — returns its id. */
+async function ensureSite(stack: Stack): Promise<string> {
+  const existing = await stack.query({
+    filter: { typeId: SITE.id, content: { handle: SITE_HANDLE } }
+  });
+  if (existing.records.length > 0) {
     console.info('[ok] site@1 already exists');
-    return;
+    return existing.records[0].id;
   }
-  const now = new Date();
-  await adapter.createRecord({
-    id: SITE_ID,
-    typeId: SITE.id,
-    content: {
+  const record = await stack.create(
+    SITE.id,
+    {
       title: 'cuibonobo',
       baseUrl: 'https://cuibonobo.com',
       description: 'Notes, essays, and ephemera.',
       handle: SITE_HANDLE
     },
-    createdAt: now,
-    updatedAt: now,
-    version: 1,
-    permissions: [{ access: 'public' }]
-  });
+    { permissions: PUBLIC }
+  );
   console.info('[created] site@1');
+  return record.id;
+}
+
+/** Finds a page under `siteId` by its `slug` rather than a hand-picked id. */
+async function findPageBySlug(
+  stack: Stack,
+  siteId: string,
+  slug: string
+): Promise<string | undefined> {
+  const result = await stack.query({
+    filter: { typeId: PAGE.id, parentId: siteId, content: { slug } }
+  });
+  return result.records[0]?.id;
 }
 
 /**
@@ -185,18 +200,19 @@ async function ensureSite(adapter: LocalAdapter): Promise<void> {
  * `pageIdBySlug` is populated.
  */
 async function ensureListingPagesAndMenus(
-  adapter: LocalAdapter,
   stack: Stack,
+  siteId: string,
   pageIdBySlug: Map<string, string>
 ): Promise<void> {
   const now = new Date();
 
-  if (!(await adapter.getRecord('legacy-page-articles'))) {
-    await adapter.createRecord({
-      id: 'legacy-page-articles',
-      typeId: PAGE.id,
-      parentId: SITE_ID,
-      content: {
+  let articlesPageId = await findPageBySlug(stack, siteId, 'articles');
+  if (articlesPageId) {
+    console.info('[ok] page: articles already exists');
+  } else {
+    const record = await stack.create(
+      PAGE.id,
+      {
         format: 'markdown',
         slug: 'articles',
         title: 'Articles',
@@ -204,20 +220,19 @@ async function ensureListingPagesAndMenus(
         publishedAt: now.toISOString(),
         collection: { typeId: ARTICLE.id, order: 'newest' }
       },
-      createdAt: now,
-      updatedAt: now,
-      version: 1,
-      permissions: [{ access: 'public' }]
-    });
+      { parentId: siteId, permissions: PUBLIC }
+    );
+    articlesPageId = record.id;
     console.info('[created] page: articles (synthetic listing)');
   }
 
-  if (!(await adapter.getRecord('legacy-page-ephemera'))) {
-    await adapter.createRecord({
-      id: 'legacy-page-ephemera',
-      typeId: PAGE.id,
-      parentId: SITE_ID,
-      content: {
+  let ephemeraPageId = await findPageBySlug(stack, siteId, 'ephemera');
+  if (ephemeraPageId) {
+    console.info('[ok] page: ephemera already exists');
+  } else {
+    const record = await stack.create(
+      PAGE.id,
+      {
         format: 'markdown',
         slug: 'ephemera',
         title: 'Ephemera',
@@ -225,29 +240,20 @@ async function ensureListingPagesAndMenus(
         publishedAt: now.toISOString(),
         collection: { typeId: POST.id, order: 'newest' }
       },
-      createdAt: now,
-      updatedAt: now,
-      version: 1,
-      permissions: [{ access: 'public' }]
-    });
+      { parentId: siteId, permissions: PUBLIC }
+    );
+    ephemeraPageId = record.id;
     // Ephemera renders its members inline, like the old ephemera index did.
-    // adapter.createRecord() (not stack.create()) — 'legacy-page-ephemera' is
-    // a synthetic, human-readable id, not a 12-char Crockford32 one, and
-    // stack.create() validates parentId against that format.
-    await adapter.createRecord({
-      id: 'legacy-page-ephemera-meta',
-      typeId: PAGE_META.id,
-      parentId: 'legacy-page-ephemera',
-      content: { template: 'listing-inline' },
-      createdAt: now,
-      updatedAt: now,
-      version: 1,
-      permissions: [{ access: 'public' }]
-    });
+    await stack.create(
+      PAGE_META.id,
+      { template: 'listing-inline' },
+      { parentId: ephemeraPageId, permissions: PUBLIC }
+    );
     console.info('[created] page: ephemera (synthetic listing)');
   }
 
-  if (await adapter.getRecord('legacy-menu-top-nav')) {
+  const existingMenus = await stack.query({ filter: { typeId: MENU.id, parentId: siteId } });
+  if (existingMenus.records.length > 0) {
     console.info('[ok] menus already exist');
     return;
   }
@@ -260,39 +266,30 @@ async function ensureListingPagesAndMenus(
     );
   }
 
-  const menu = (id: string, content: Record<string, unknown>) =>
-    adapter.createRecord({
-      id,
-      typeId: MENU.id,
-      parentId: SITE_ID,
-      content,
-      createdAt: now,
-      updatedAt: now,
-      version: 1,
-      permissions: [{ access: 'public' }]
-    });
+  const menu = (content: Record<string, unknown>) =>
+    stack.create(MENU.id, content, { parentId: siteId, permissions: PUBLIC });
 
   const navItem = (label: string, order: number, recordId: string | undefined) =>
     recordId ? [{ label, order, recordId }] : [];
 
-  await menu('legacy-menu-top-nav', {
+  await menu({
     handle: 'top-nav',
     items: [
       ...navItem('Home', 1, homeId),
-      { label: 'Ephemera', order: 2, recordId: 'legacy-page-ephemera' },
-      { label: 'Articles', order: 3, recordId: 'legacy-page-articles' },
+      { label: 'Ephemera', order: 2, recordId: ephemeraPageId },
+      { label: 'Articles', order: 3, recordId: articlesPageId },
       ...navItem('About', 4, aboutId)
     ]
   });
-  await menu('legacy-menu-footer-nav', {
+  await menu({
     handle: 'footer-nav',
     items: [
-      { label: 'Ephemera', order: 1, recordId: 'legacy-page-ephemera' },
-      { label: 'Articles', order: 2, recordId: 'legacy-page-articles' },
+      { label: 'Ephemera', order: 1, recordId: ephemeraPageId },
+      { label: 'Articles', order: 2, recordId: articlesPageId },
       ...navItem('About', 3, aboutId)
     ]
   });
-  await menu('legacy-menu-social', {
+  await menu({
     handle: 'social',
     items: [
       {
@@ -331,11 +328,11 @@ async function ensureListingPagesAndMenus(
 
 /**
  * Uploads each attachment's bytes and returns the associations to include
- * on the record's own `createRecord()` call — deliberately not
+ * on the record's own `stack.create()` call — deliberately not
  * `stack.associate()` after the fact, which always stamps `updatedAt` to
  * the current time (a real mutation, right when it happens). Passing
- * `associations` directly in the initial `adapter.createRecord()` write is
- * how the migrated `updatedAt` from the old data survives.
+ * `associations` directly in `stack.create()`'s options is how the
+ * migrated `updatedAt` from the old data survives.
  */
 async function migrateAttachments(
   stack: Stack,
@@ -365,9 +362,9 @@ async function migrateAttachments(
 // ---------------------------------------------------------------------------
 
 async function migrate(): Promise<void> {
-  const { adapter, stack } = await openLocalStack();
+  const stack = await openLocalStack();
   await defineEleventyTypes(stack);
-  await ensureSite(adapter);
+  const siteId = await ensureSite(stack);
 
   const oldResources = await fetchOldResources();
   console.info(`Found ${oldResources.length} resources.\n`);
@@ -385,12 +382,12 @@ async function migrate(): Promise<void> {
     const updatedAt = new Date(old.updated_date);
     // D1 returns booleans as SQLite's native 0/1, not JS true/false.
     const isPublic = Boolean(old.is_public);
-    const permissions = isPublic ? [{ access: 'public' as const }] : [];
+    const permissions = isPublic ? PUBLIC : [];
 
     console.info(`[${old.type}] ${old.id}`);
 
     try {
-      const existing = await adapter.getRecord(old.id);
+      const existing = await stack.get(old.id);
       if (existing) {
         console.info('  [exists] skipping');
         if (old.type === 'page' && typeof existing.content.slug === 'string') {
@@ -403,22 +400,22 @@ async function migrate(): Promise<void> {
       const siteMembership: Association = {
         kind: 'relationship',
         label: SITE_MEMBERSHIP_LABEL,
-        target: { scope: 'record', recordId: SITE_ID }
+        target: { scope: 'record', recordId: siteId }
       };
 
       if (old.type === 'note') {
         const attachmentAssocs = await migrateAttachments(stack, oldAttachments);
-        const record: StackRecord = {
-          id: old.id,
-          typeId: POST.id,
-          content: { format: 'markdown', text },
-          createdAt,
-          updatedAt,
-          version: 1,
-          permissions,
-          associations: [siteMembership, ...attachmentAssocs]
-        };
-        await adapter.createRecord(record);
+        await stack.create(
+          POST.id,
+          { format: 'markdown', text },
+          {
+            id: old.id,
+            createdAt,
+            updatedAt,
+            permissions,
+            associations: [siteMembership, ...attachmentAssocs]
+          }
+        );
       } else if (old.type === 'article') {
         const slug = typeof rawContent.slug === 'string' ? rawContent.slug : undefined;
         const tags = String(rawContent.tags ?? '')
@@ -428,56 +425,51 @@ async function migrate(): Promise<void> {
         const tagAssocs: Association[] = tags.map((tag) => ({ kind: 'tag', label: tag }));
         const attachmentAssocs = await migrateAttachments(stack, oldAttachments);
 
-        const record: StackRecord = {
-          id: old.id,
-          typeId: ARTICLE.id,
-          content: {
+        await stack.create(
+          ARTICLE.id,
+          {
             format: 'markdown',
             title: String(rawContent.title ?? ''),
             text,
             ...(isPublic ? { publishedAt: createdAt.toISOString() } : {})
           },
-          createdAt,
-          updatedAt,
-          version: 1,
-          permissions,
-          associations: [siteMembership, ...tagAssocs, ...attachmentAssocs]
-        };
-        await adapter.createRecord(record);
+          {
+            id: old.id,
+            createdAt,
+            updatedAt,
+            permissions,
+            associations: [siteMembership, ...tagAssocs, ...attachmentAssocs]
+          }
+        );
 
         if (slug) {
-          await adapter.createRecord({
-            id: `${old.id}-meta`,
-            typeId: PAGE_META.id,
-            parentId: old.id,
-            content: { slug },
-            createdAt: updatedAt,
-            updatedAt,
-            version: 1,
-            permissions: [{ access: 'public' }]
-          });
+          await stack.create(
+            PAGE_META.id,
+            { slug },
+            { parentId: old.id, createdAt: updatedAt, updatedAt, permissions: PUBLIC }
+          );
         }
       } else if (old.type === 'page') {
         const slug = String(rawContent.slug ?? old.id);
         const attachmentAssocs = await migrateAttachments(stack, oldAttachments);
-        const record: StackRecord = {
-          id: old.id,
-          typeId: PAGE.id,
-          parentId: SITE_ID,
-          content: {
+        await stack.create(
+          PAGE.id,
+          {
             format: 'markdown',
             slug,
             title: String(rawContent.title ?? ''),
             text,
             ...(isPublic ? { publishedAt: createdAt.toISOString() } : {})
           },
-          createdAt,
-          updatedAt,
-          version: 1,
-          permissions,
-          associations: attachmentAssocs
-        };
-        await adapter.createRecord(record);
+          {
+            id: old.id,
+            parentId: siteId,
+            createdAt,
+            updatedAt,
+            permissions,
+            associations: attachmentAssocs
+          }
+        );
         pageIdBySlug.set(slug, old.id);
       } else {
         console.warn(`  [skip] unknown type '${old.type}'`);
@@ -491,7 +483,7 @@ async function migrate(): Promise<void> {
     }
   }
 
-  await ensureListingPagesAndMenus(adapter, stack, pageIdBySlug);
+  await ensureListingPagesAndMenus(stack, siteId, pageIdBySlug);
 
   console.info(`\nDone. ${created} created, ${alreadyExisted} already existed, ${failed} failed.`);
   await stack.close();
