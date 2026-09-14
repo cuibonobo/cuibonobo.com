@@ -18,7 +18,12 @@ const ASSET_DIR = '_stack-assets';
 const SLUG_STRATEGY = 'title';
 
 export default async function (eleventyConfig) {
-  eleventyConfig.addPassthroughCopy('static');
+  // Object form so static/'s *contents* land at the output root
+  // (build/tailwind.min.css) — every template references assets there
+  // (/tailwind.min.css, /prism.js, /favicon.ico, ...). The bare-string form
+  // `addPassthroughCopy('static')` preserves the folder name instead
+  // (build/static/tailwind.min.css), which every such link 404s against.
+  eleventyConfig.addPassthroughCopy({ static: '/' });
 
   const stack = await openStack();
 
