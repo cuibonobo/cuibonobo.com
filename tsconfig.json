@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
-    "moduleResolution": "node",
-    "module": "es2020",
-    "lib": ["es2020", "DOM"],
-    "target": "es2019",
+    "moduleResolution": "bundler",
+    "module": "es2022",
+    "lib": ["es2022", "DOM"],
+    "target": "es2022",
     "isolatedModules": true,
     "resolveJsonModule": true,
     "sourceMap": true,
@@ -13,13 +13,7 @@
     "strictNullChecks": true,
     "baseUrl": ".",
     "allowJs": true,
-    "checkJs": true,
-    "paths": {
-      "@components/*": ["src/components/*"],
-      "@lib/*": ["src/lib/*"],
-      "@codec/*": ["codec/*"]
-    }
+    "checkJs": false
   },
-  "include": ["src/**/*.d.ts", "src/**/*.js", "src/**/*.ts", "codec/**/*.ts"],
-  "exclude": ["functions/**/*"]
+  "include": ["scripts/**/*.ts", "eleventy.config.js", "haverstack.config.mjs"]
 }

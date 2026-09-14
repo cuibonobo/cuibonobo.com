@@ -1,13 +1,13 @@
 .dev.vars
 .env
-.lock
 .DS_Store
 .wrangler
 node_modules
 /coverage
 /build
+/_stack-assets
+/.stack
 /package
 /.vscode
-/static/*feed.json
-/static/*feed.xml
-/static/sitemap.xml
+/static/tailwind.min.css
+/static/prism.js

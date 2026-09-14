@@ -1,0 +1,16 @@
+---
+layout: cuibonobo-base
+---
+<article class="prose" aria-labelledby="accessible-semantic-html">
+  <header>
+    <h2>{{ record.content.title }}</h2>
+  </header>
+  <section>
+    {{ content | safe }}
+    <ul>
+      {%- for m in collection.members %}
+      <li><a href="{{ m.url }}">{{ m.record.content.title }}</a></li>
+      {%- endfor %}
+    </ul>
+  </section>
+</article>

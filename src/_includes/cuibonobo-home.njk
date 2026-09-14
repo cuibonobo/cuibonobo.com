@@ -1,0 +1,7 @@
+---
+layout: cuibonobo-base
+---
+<article class="prose" aria-labelledby="accessible-semantic-html">
+  {% if record.content.title %}<h2>{{ record.content.title }}</h2>{% endif %}
+  <section>{{ body | safe }}</section>
+</article>

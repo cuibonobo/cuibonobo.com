@@ -1,0 +1,20 @@
+---
+layout: cuibonobo-base
+---
+<article class="prose" aria-labelledby="accessible-semantic-html">
+  <header>
+    <div class="article-metadata">
+      <time itemprop="datePublished" datetime="{{ record.createdAt | isoDate }}"
+        >Published on {{ record.createdAt | dateDisplay }}</time
+      >
+    </div>
+  </header>
+  <section>{{ body | safe }}</section>
+  {%- if record.updatedAt > record.createdAt %}
+  <footer class="article-metadata mt-4">
+    <time itemprop="dateModified" datetime="{{ record.updatedAt | isoDate }}"
+      >Updated on {{ record.updatedAt | dateDisplay }}</time
+    >
+  </footer>
+  {%- endif %}
+</article>

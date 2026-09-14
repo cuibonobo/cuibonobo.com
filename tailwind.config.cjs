@@ -1,4 +1,4 @@
 module.exports = {
-  content: ['./src/index.html', './src/**/*.css'],
+  content: ['./src/_includes/**/*.njk', './src/**/*.css'],
   plugins: [require('@tailwindcss/typography')]
 };

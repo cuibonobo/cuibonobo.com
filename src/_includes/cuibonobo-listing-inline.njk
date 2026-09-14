@@ -1,0 +1,21 @@
+---
+layout: cuibonobo-base
+---
+<article class="prose" aria-labelledby="accessible-semantic-html">
+  <header>
+    <h2>{{ record.content.title }}</h2>
+  </header>
+  <section>{{ content | safe }}</section>
+</article>
+{%- for m in collection.members %}
+<div class="collection-item">
+  {{ m.record.content.text | haverstackMarkdown(m.record.content.format, m.record.id) | safe }}
+  <div class="article-metadata">
+    <a href="{{ m.url }}"
+      ><time itemprop="datePublished" datetime="{{ m.record.createdAt | isoDate }}"
+        >{{ m.record.createdAt | dateTimeDisplay }}</time
+      ></a
+    >
+  </div>
+</div>
+{%- endfor %}

@@ -9,7 +9,8 @@
     @apply bg-gray-800;
     @apply text-gray-100;
   }
-  video {
+  video,
+  img {
     @apply w-full;
   }
   .brand h1 {

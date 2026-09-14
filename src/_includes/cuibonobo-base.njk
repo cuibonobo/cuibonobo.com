@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="author" href="/humans.txt" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <link rel="alternate" type="application/atom+xml" title="Articles" href="/feeds/articles.xml" />
+    <link rel="alternate" type="application/atom+xml" title="Ephemera" href="/feeds/ephemera.xml" />
+    <link rel="alternate" type="application/atom+xml" title="All posts" href="/feeds/all.xml" />
+    <link rel="icon" href="/favicon-32x32.png" type="image/png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
+    <link rel="stylesheet" href="/tailwind.min.css" />
+    <meta name="theme-color" content="#fbd34d" />
+    {% if canonical %}<link rel="canonical" href="{{ canonical }}" />{% endif %}
+    <title>{% if haverstackTemplate == "home" %}cuibonobo{% elif title %}{{ title }} | cuibonobo{% elif haverstackTemplate == "post" %}Ephemera | cuibonobo{% else %}cuibonobo{% endif %}</title>
+  </head>
+  <body id="main" class="h-screen">
+    <header
+      id="top-bar"
+      class="container justify-between flex flex-col md:flex-row py-2 px-4 md:p-4 mx-auto"
+    >
+      <div class="brand inline-flex">
+        <a href="/"><h1>cuibonobo</h1></a>
+      </div>
+      <nav id="main-menu" class="flex flex-wrap leading-loose">
+        {%- for item in haverstack.menus["top-nav"].items %}
+        <a class="mx-2 md:mx-4 first:ml-0 last:mr-0" href="{{ item.url }}">{{ item.label }}</a>
+        {%- endfor %}
+      </nav>
+    </header>
+
+    <main class="container mx-auto pt-2 pb-6 px-4 md:pt-4 md:pb-8">
+      <div class="prose">{{ content | safe }}</div>
+    </main>
+
+    <footer id="footer" class="container mx-auto py-2 px-4 md:p-4 grid grid-cols-1 md:grid-cols-2">
+      <div class="grid grid-rows-2 mb-2">
+        <nav class="mb-2">
+          {%- for item in haverstack.menus["footer-nav"].items %}
+          <a class="mr-2" href="{{ item.url }}">{{ item.label }}</a>
+          {%- endfor %}
+        </nav>
+        <div class="mb-2">
+          {%- for item in haverstack.menus.social.items %}
+          <a
+            class="mr-2"
+            href="{{ item.url }}"
+            target="_blank"
+            rel="{{ item.rel or 'noopener noreferrer' }}"
+            >{{ item.label }}</a
+          >
+          {%- endfor %}
+        </div>
+      </div>
+      <div class="md:text-right">
+        Except where otherwise noted, everything by <a href="/">cuibonobo</a> on this website is
+        <a
+          title="Creative Commons CC0"
+          href="http://creativecommons.org/publicdomain/zero/1.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >dedicated to the public domain</a
+        >.
+      </div>
+    </footer>
+    <script defer src="/prism.js"></script>
+  </body>
+</html>

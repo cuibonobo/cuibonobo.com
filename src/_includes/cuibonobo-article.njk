@@ -1,0 +1,25 @@
+---
+layout: cuibonobo-base
+---
+<article class="prose" aria-labelledby="accessible-semantic-html">
+  <header>
+    <div class="article-metadata">
+      <time itemprop="datePublished" datetime="{{ record.content.publishedAt }}"
+        >Published on {{ record.content.publishedAt | dateDisplay }}</time
+      >
+      {%- set tagLabels = record.associations | haverstackTags %}
+      {%- if tagLabels.length %}
+      <div>{{ tagLabels | join(', ') }}</div>
+      {%- endif %}
+    </div>
+    <h2>{{ record.content.title }}</h2>
+  </header>
+  <section>{{ body | safe }}</section>
+  {%- if record.updatedAt > record.createdAt %}
+  <footer class="article-metadata mt-4">
+    <time itemprop="dateModified" datetime="{{ record.updatedAt | isoDate }}"
+      >Updated on {{ record.updatedAt | dateDisplay }}</time
+    >
+  </footer>
+  {%- endif %}
+</article>

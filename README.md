@@ -2,6 +2,8 @@
 
 I want an SSG that routes to real HTML pages and doesn't load JavaScript unless it's necessary. Is that so much to ask?
 
+The site is built with [Eleventy](https://www.11ty.dev/) and [`@haverstack/eleventy`](https://github.com/haverstack/eleventy): there are no content files on disk — articles, notes ("ephemera"), and pages live as records in a local [Haverstack](https://github.com/haverstack/core) stack at `.stack/stack.db`, and the plugin turns that stack directly into pages, feeds, and a sitemap.
+
 ## Running locally
 
 ```bash
@@ -10,10 +12,12 @@ npm run build
 npm run dev
 ```
 
+`npm run dev` runs `eleventy --serve` against `.stack/stack.db`. If that file doesn't exist yet, either run `npm run migrate` (see below) or create it directly with the Haverstack CLI (see "Editing content").
+
 ## Development
 
 ```bash
-# Run type-checking and formatting
+# Run formatting and linting
 npm run check
 
 # Fix lint errors
@@ -23,74 +27,32 @@ npm run lint:fix
 npm run test
 ```
 
-## CLI
+## Editing content
 
-This tool allows interaction with the stack without having to manually update files and databases or generate IDs. By default the CLI will interact with the local Cloudflare development environment, but it's possible to interact with the production Cloudflare instance by adding an `--omit=dev` flag.
-
-Available resource types: `article`, `note`, `page`
+Content is edited with [`@haverstack/cli`](https://github.com/haverstack/cli) (`hstack`), not a project-specific command:
 
 ```bash
-# Create a new resource and start editing it
-npm run cli -- new <resourceType>
+npm install -g @haverstack/cli
+hstack stack add cuibonobo --path ./.stack/stack.db
+hstack stack use cuibonobo
 
-# Commit the currently-edited resource to the datastore
-npm run cli -- commit
-
-# List existing resources
-npm run cli -- list <resourceType>
-
-# Read an existing resource
-npm run cli -- read <resourceID>
-
-# Edit an existing resource
-npm run cli -- edit <resourceID>
-
-# Discard the current edit
-npm run cli -- discard
-
-# Check if there are resources being edited
-npm run cli -- status
-
-# Generate a slug for the given text
-npm run cli -- slugify <quotedText>
+hstack types                                  # what's registered
+hstack new org.haverstack/article@1           # scaffolds record.md and opens your editor
+hstack commit                                 # validates and writes back
+hstack ls org.haverstack/article@1
 ```
 
-## Setup
+`haverstack-eleventy check` (reads `haverstack.config.mjs`) reports structural problems — slug collisions, misdirected sidecars — without writing anything.
 
-> **FIXME:** These instructions do not include how to download existing media
+## One-time migration
 
-1. Create an `.env` file and a `.dev.vars` file with `API_TOKEN=<token>` if needed for any other services.
-2. Create a Cloudflare API token in the Cloudflare dashboard. Recommended scopes: minimal permissions for Workers and D1 (or the specific services you need).
-
-	- In Cloudflare: My Profile → API Tokens → Create Token → choose a template or custom policy with least privilege.
-
-3. On your host machine (before opening the devcontainer) export the token so VS Code can forward it into the container:
+`scripts/migrate.ts` pulls every resource from the old Cloudflare-based stack (D1 + R2, still served by `main`'s `/stack` and `/media` Pages Functions) into `.stack/stack.db`, converting the old ad-hoc resource types into the Schema Commons types `@haverstack/eleventy` reads. It's idempotent — safe to re-run against a partially-migrated stack.
 
 ```bash
-export CLOUDFLARE_API_TOKEN="your_token_here"
+OLD_API_TOKEN=<the old deployment's API_TOKEN secret> npm run migrate
 ```
 
-4. Reopen or rebuild the devcontainer in VS Code so the `CLOUDFLARE_API_TOKEN` is injected into the container.
-
-5. The devcontainer will automatically install `wrangler` on first create. After the container is ready, verify authentication:
-
-```bash
-bash .devcontainer/wrangler-setup.sh
-```
-
-6. Now that `wrangler` is authenticated, initialize the database if needed:
-
-```bash
-# Download the existing remote database to a file
-npx wrangler d1 export stack_db --remote --output=./database.sql
-
-# Initialize the local database with the downloaded data
-npx wrangler d1 execute stack_db --local --file=database.sql
-```
-
-7. Run `npm run dev` to run a local server, and then run `npm run build` to build the pages. The home page on the dev server will throw a `404` error until the pages are built!
-
-8. Visit `http://localhost:8788/` in a browser to navigate to the site
+See the comment at the top of `scripts/migrate.ts` for the full field mapping.
 
 ## Building on Cloudflare Pages
 
@@ -101,7 +63,7 @@ npx wrangler d1 execute stack_db --local --file=database.sql
 
 ### Environment Variables
 
-- `NODE_ENV`: `production`
-- `NODE_VERSION`: `18`
+- `NODE_VERSION`: `22`
 - `TZ`: `America/New_York`
-- `API_TOKEN`: `<secret>`
+
+The build reads `.stack/stack.db` directly (via `LocalAdapter`) — no server process or D1/R2 bindings are needed at build time. That file isn't in git; how it reaches the CI build environment (a persisted volume, a synced artifact, etc.) is a deployment detail still to be settled — for now, build locally and push the generated `build/` output.
